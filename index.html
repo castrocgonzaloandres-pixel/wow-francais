@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WoW Français</title>
+<style>
+:root{--bg:#faf8f4;--sf:#fff;--tx:#241f1a;--mu:#7a7266;--ac:#a8641a;--ac2:#f3e3cc;--bd:#e3dccf;--ok:#2d7a3e;--bad:#b3392f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17140f;--sf:#221d16;--tx:#f1e9dc;--mu:#a39886;--ac:#e0a35a;--ac2:#3a2d1b;--bd:#3a3226;--ok:#6cc27e;--bad:#e5786d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17140f;--sf:#221d16;--tx:#f1e9dc;--mu:#a39886;--ac:#e0a35a;--ac2:#3a2d1b;--bd:#3a3226;--ok:#6cc27e;--bad:#e5786d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 12px}
+input,textarea,button{font:inherit;color:inherit}
+input,textarea{width:100%;box-sizing:border-box;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px}
+textarea{min-height:90px;resize:vertical}
+button{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:9px 14px;cursor:pointer}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+a.b{display:inline-block;text-decoration:none;background:var(--ac2);color:var(--ac);border-radius:10px;padding:9px 14px;font-size:15px}
+.hint{color:var(--mu);font-size:14px;margin:4px 0 12px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:18px;margin:12px 0;min-height:200px}
+.fr{font-size:22px;line-height:1.7}
+.w{cursor:pointer;border-radius:5px;padding:0 1px}
+.w.sel{background:var(--ac2);color:var(--ac);font-weight:600}
+.es{font-size:19px;margin:0 0 12px}
+.nav{display:flex;justify-content:space-between;align-items:center;color:var(--mu);font-size:14px}
+.res{margin-top:10px;font-size:18px;line-height:1.7}
+.ok{color:var(--ok)}.bad{color:var(--bad);text-decoration:underline wavy}
+.dict{margin-top:12px;padding:10px;background:var(--ac2);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#st{color:var(--mu);font-size:14px;min-height:20px}
+.hide{display:none}
+.res-b{display:block;width:100%;text-align:left;margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>⚔️ WoW Français</h1>
+
+<div id="setup">
+  <p class="hint">1. Escribe el nombre de la quest y ábrela en Wowhead. 2. Copia el texto en francés y pégalo abajo.</p>
+  <div class="row">
+    <input id="q" placeholder="Nombre de la quest (opcional)" autocomplete="off">
+    <a class="b" id="wh" target="_blank" rel="noopener" style="flex:0 0 auto">Buscar en Wowhead ↗</a>
+  </div>
+  <textarea id="txt" style="min-height:180px" placeholder="Pega aquí el texto de la quest en francés…"></textarea>
+  <div class="row">
+    <button class="p" id="go">Dividir en frases y traducir</button>
+  </div>
+  <div id="st"></div>
+</div>
+
+<div id="study" class="hide">
+  <div class="nav"><button id="back">← Editar texto</button><span id="pos"></span></div>
+  <div class="card" id="card"></div>
+  <div class="row">
+    <button id="prev">◀ Anterior</button>
+    <button id="flip" class="p">Voltear</button>
+    <button id="next">Siguiente ▶</button>
+  </div>
+</div>
+</main>
+
+<script>
+(function(){
+var S={sents:[],tr:[],i:0,back:false,sel:null,typed:{},checked:{}};
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+
+function split(t){
+  t=t.replace(/\s*\n+\s*/g,' ').replace(/\s+/g,' ').trim();
+  return t.split(/(?<=[.!?…»])\s+(?=[A-ZÀ-ÖØ-Þ«"“‘(\-–—])/).map(function(s){return s.trim()}).filter(Boolean);
+}
+
+async function translate(sents){
+  try{
+    var r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sentences:sents})});
+    var a=await r.json();
+    return Array.isArray(a)?a:null;
+  }catch(e){return null}
+}
+
+async function start(t){
+  var s=split(t);
+  if(!s.length){$('st').textContent='No hay texto para estudiar.';return}
+  $('st').textContent='Traduciendo '+s.length+' frases…';
+  var tr=await translate(s);
+  S.sents=s;S.i=0;S.back=false;S.typed={};S.checked={};S.sel=null;
+  S.tr=s.map(function(_,k){return (tr&&tr[k])||'(traducción no disponible)'});
+  $('st').textContent='';
+  $('setup').classList.add('hide');$('study').classList.remove('hide');
+  render();
+}
+$('go').addEventListener('click',function(){start($('txt').value)});
+function setWh(){$('wh').href='https://www.wowhead.com/forever/fr/search?q='+encodeURIComponent($('q').value.trim())}
+$('q').addEventListener('input',setWh);setWh();
+
+$('back').addEventListener('click',function(){
+  speechSynthesis&&speechSynthesis.cancel();
+  $('study').classList.add('hide');$('setup').classList.remove('hide');
+});
+
+function words(s){
+  return s.split(/(\s+)/).map(function(p,k){
+    if(/^\s+$/.test(p)||!p)return esc(p);
+    var core=p.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+    if(!core)return esc(p);
+    var i=p.indexOf(core);
+    return esc(p.slice(0,i))+'<span class="w" data-w="'+esc(core)+'">'+esc(core)+'</span>'+esc(p.slice(i+core.length));
+  }).join('');
+}
+
+function speak(t){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=.85;
+  var v=speechSynthesis.getVoices().filter(function(x){return /^fr/i.test(x.lang)})[0];
+  if(v)u.voice=v;
+  speechSynthesis.speak(u);
+}
+
+function norm(s){return s.toLowerCase().normalize('NFC').replace(/[’‘]/g,"'").replace(/[^\p{L}\p{N}'\s]/gu,'').split(/\s+/).filter(Boolean)}
+
+function check(){
+  var tgt=S.sents[S.i],ta=$('ta');
+  S.typed[S.i]=ta.value;
+  var a=norm(ta.value),b=norm(tgt),ok=0;
+  var spans=b.map(function(w,k){var good=a[k]===w;if(good)ok++;return '<span class="'+(good?'ok':'bad')+'">'+esc(w)+'</span>'}).join(' ');
+  S.checked[S.i]=ok+'/'+b.length+'|'+spans;
+  render();
+}
+
+function render(){
+  var i=S.i,c=$('card');
+  $('pos').textContent=(i+1)+' / '+S.sents.length;
+  if(!S.back){
+    c.innerHTML='<div class="fr">'+words(S.sents[i])+'</div>'+
+      '<div class="row"><button id="spk">🔊 Escuchar</button></div>'+
+      '<div id="dict"></div><div class="hint">Toca una palabra para buscarla en WordReference.</div>';
+    $('spk').onclick=function(){speak(S.sents[i])};
+    [].forEach.call(c.querySelectorAll('.w'),function(el){
+      el.onclick=function(){
+        [].forEach.call(c.querySelectorAll('.w'),function(x){x.classList.remove('sel')});
+        el.classList.add('sel');
+        var w=el.getAttribute('data-w');
+        $('dict').innerHTML='<div class="dict"><b>'+esc(w)+'</b><a class="b" target="_blank" rel="noopener" href="https://www.wordreference.com/fres/'+encodeURIComponent(w.toLowerCase())+'">WordReference ↗</a></div>';
+      };
+    });
+  }else{
+    var ch=S.checked[i],h='';
+    if(ch){var p=ch.split('|');h='<div class="res"><b>'+esc(p[0])+'</b> palabras correctas<br>'+p.slice(1).join('|')+'</div>'}
+    c.innerHTML='<div class="es">'+esc(S.tr[i])+'</div>'+
+      '<div class="row"><button id="spk2">🔊 Escuchar la frase en francés</button></div>'+
+      '<textarea id="ta" placeholder="Reescribe la frase en francés…" autocapitalize="off" spellcheck="false">'+esc(S.typed[i]||'')+'</textarea>'+
+      '<div class="row"><button id="chk" class="p">Comprobar</button></div>'+h;
+    $('chk').onclick=check;
+    $('spk2').onclick=function(){speak(S.sents[i])};
+  }
+}
+$('flip').onclick=function(){if(S.back&&$('ta'))S.typed[S.i]=$('ta').value;S.back=!S.back;render()};
+$('prev').onclick=function(){if(S.i>0){S.i--;S.back=false;render()}};
+$('next').onclick=function(){if(S.i<S.sents.length-1){S.i++;S.back=false;render()}};
+})();
+</script>
+</body>
+</html>
