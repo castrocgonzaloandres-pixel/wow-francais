@@ -50,6 +50,7 @@ a.b{display:inline-block;text-decoration:none;background:var(--ac2);color:var(--
     <textarea id="txt" placeholder="Pega aquí el texto de la quest en francés…"></textarea>
     <div class="row"><button class="p" id="go">Dividir en frases y traducir</button></div>
   </details>
+  <div class="hint" id="bm"></div>
   <div id="st"></div>
 </div>
 
@@ -120,6 +121,24 @@ async function load(id){
 }
 $('sr').addEventListener('click',search);
 $('q').addEventListener('keydown',function(e){if(e.key==='Enter')search()});
+
+// --- Marcador para traer el texto desde Wowhead (usa tu propio navegador, sin bloqueos) ---
+(function(){
+  var code="(function(){var s=String(getSelection()).trim(),t=[];if(!s){document.querySelectorAll('h2').forEach(function(h){if(!/^(Description|Progression|Ach\\u00e8vement)$/i.test(h.textContent.trim()))return;var n=h.nextSibling,x='';while(n&&!/^(H2|H3|TABLE|DIV|SCRIPT)$/.test(n.nodeName)){x+=n.nodeName==='BR'?'\\n':n.textContent;n=n.nextSibling}x=x.trim();if(x)t.push(x)});s=t.join('\\n\\n')}if(!s){alert('No encontr\\u00e9 el texto. Selecci\\u00f3nalo y toca el marcador de nuevo.');return}window.open('"+location.origin+"/#t='+encodeURIComponent(s))})()";
+  var a=document.createElement('a');a.className='b';a.textContent='📖 WoW → Français';
+  a.href='javascript:'+encodeURIComponent(code);
+  $('bm').innerHTML='Arrastra este botón a tu barra de marcadores. Luego, en una página de quest de Wowhead, tócalo y la quest se abre aquí lista para estudiar (si no detecta el texto, selecciónalo antes de tocarlo): ';
+  $('bm').appendChild(a);
+  function fromHash(){
+    var m=location.hash.match(/^#t=(.*)$/);
+    if(!m)return;
+    var t='';try{t=decodeURIComponent(m[1])}catch(e){}
+    history.replaceState(null,'',location.pathname);
+    if(t)start(t);
+  }
+  fromHash();
+  window.addEventListener('hashchange',fromHash);
+})();
 $('back').addEventListener('click',function(){
   speechSynthesis&&speechSynthesis.cancel();
   $('study').classList.add('hide');$('setup').classList.remove('hide');
