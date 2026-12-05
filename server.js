@@ -2,7 +2,11 @@ const express = require('express');
 const path = require('path');
 const app = express();
 app.use(express.json({ limit: '200kb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+const fs = require('fs');
+// Busca index.html en /public o, si subiste los archivos sueltos, en la raíz
+const WEB = fs.existsSync(path.join(__dirname, 'public', 'index.html')) ? path.join(__dirname, 'public') : __dirname;
+app.use(express.static(WEB, { index: 'index.html' }));
+app.get('/', (req, res) => res.sendFile(path.join(WEB, 'index.html')));
 
 const BASE = 'https://www.wowhead.com/forever/fr';
 const HEADERS = {
