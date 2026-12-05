@@ -28,27 +28,65 @@ async function getText(url) {
 }
 
 // --- Búsqueda de quests ---
+const BASES = ['https://www.wowhead.com/forever/fr', 'https://www.wowhead.com/classic/fr', 'https://www.wowhead.com/fr'];
+
+function fromOpensearch(raw) {
+  const j = JSON.parse(raw);
+  const names = j[1] || [], det = j[4] || [];
+  return names.map((n, i) => (det[i] && det[i][0] === 5) ? { id: det[i][1], name: n } : null).filter(Boolean);
+}
+function fromSuggestions(raw) {
+  const j = JSON.parse(raw);
+  return (j.results || []).filter(x => x.type === 5).map(x => ({ id: x.id, name: x.name }));
+}
+function fromHtml(html) {
+  const out = [], seen = new Set();
+  // datos embebidos (Listview de quests)
+  for (const m of html.matchAll(/\{"[^{}]*\}/g)) {
+    if (!/"name":/.test(m[0]) || !/"id":\d+/.test(m[0]) || !/"(reqlevel|xp|side)":/.test(m[0])) continue;
+    try { const o = JSON.parse(m[0]); if (o.id && o.name && !seen.has(o.id)) { seen.add(o.id); out.push({ id: o.id, name: o.name }); } } catch (e) {}
+  }
+  // enlaces a /quest=ID
+  for (const m of html.matchAll(/href="[^"]*?\/quest=(\d+)[^"]*"[^>]*>([^<]+)</g)) {
+    const id = +m[1];
+    if (!seen.has(id) && m[2].trim()) { seen.add(id); out.push({ id, name: decode(m[2].trim()) }); }
+  }
+  return out;
+}
+
+async function doSearch(q) {
+  const attempts = [];
+  const enc = encodeURIComponent(q);
+  for (const base of BASES) {
+    const strategies = [
+      [`${base}/search?q=${enc}&opensearch`, fromOpensearch],
+      [`${base}/search/suggestions-template?q=${enc}`, fromSuggestions],
+      [`${base}/search?q=${enc}`, fromHtml]
+    ];
+    for (const [url, parse] of strategies) {
+      const at = { url };
+      attempts.push(at);
+      try {
+        const r = await fetch(url, { headers: HEADERS });
+        const body = await r.text();
+        at.status = r.status; at.len = body.length; at.snippet = body.slice(0, 160).replace(/\s+/g, ' ');
+        if (!r.ok) continue;
+        const found = parse(body);
+        at.found = found.length;
+        if (found.length) return { results: found.slice(0, 15), attempts };
+      } catch (e) { at.error = e.message; }
+    }
+  }
+  return { results: [], attempts };
+}
 app.get('/api/search', async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) return res.json([]);
-  let out = [];
-  try {
-    const raw = await getText(`${BASE}/search/suggestions-template?q=${encodeURIComponent(q)}`);
-    const j = JSON.parse(raw);
-    out = (j.results || []).filter(x => x.type === 5).map(x => ({ id: x.id, name: x.name }));
-  } catch (e) { console.error('suggestions:', e.message); }
-  if (!out.length) {
-    try {
-      const html = await getText(`${BASE}/search?q=${encodeURIComponent(q)}`);
-      const seen = new Set();
-      const re = /href="(?:\/forever\/fr)?\/?quest=(\d+)[^"]*"[^>]*>([^<]+)</g;
-      let m;
-      while ((m = re.exec(html))) {
-        if (!seen.has(m[1]) && m[2].trim()) { seen.add(m[1]); out.push({ id: +m[1], name: decode(m[2].trim()) }); }
-      }
-    } catch (e) { console.error('search html:', e.message); }
-  }
-  res.json(out.slice(0, 15));
+  res.json((await doSearch(q)).results);
+});
+app.get('/api/debug', async (req, res) => {
+  const q = String(req.query.q || 'invoquer').trim();
+  res.json((await doSearch(q)).attempts);
 });
 
 // --- Texto de una quest ---

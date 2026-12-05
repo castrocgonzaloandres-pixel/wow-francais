@@ -100,8 +100,10 @@ async function search(){
   var q=$('q').value.trim();if(!q)return;
   $('st').textContent='Buscando…';$('results').innerHTML='';
   try{
-    var r=await (await fetch('/api/search?q='+encodeURIComponent(q))).json();
-    $('st').textContent=r.length?'':'Sin resultados. Prueba otro nombre o pega el texto a mano.';
+    var resp=await fetch('/api/search?q='+encodeURIComponent(q)),r=await resp.json();
+    if(!resp.ok){$('st').textContent=r.error||'Error al buscar.';return}
+    $('st').textContent=r.length?'':'Sin resultados. Diagnóstico (cópialo y pásaselo a Claude):';
+    if(!r.length){var d=await (await fetch('/api/debug?q='+encodeURIComponent(q))).json();var pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;font-size:12px;overflow-x:auto';pre.textContent=JSON.stringify(d,null,1);$('results').appendChild(pre)}
     r.forEach(function(x){
       var b=document.createElement('button');b.className='res-b';b.textContent=x.name;
       b.onclick=function(){load(x.id)};$('results').appendChild(b);
